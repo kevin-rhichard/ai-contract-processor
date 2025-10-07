@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Contract Processor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>⚖️ AI Contract Processor</h1>
+            <p>Automated contract analysis powered by AI</p>
+        </div>
+
+        <div class="content">
+            <div class="upload-section" id="uploadSection">
+                <h2>📄 Upload Contract Document</h2>
+                <p>Drag and drop or click to select</p>
+                <p style="color: #666; font-size: 0.9em; margin-top: 10px;">
+                    Supported formats: PDF, DOCX, TXT (Max 16MB)
+                </p>
+                <input type="file" id="fileInput" accept=".pdf,.docx,.doc,.txt">
+                <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
+                <p id="fileName" style="margin-top: 15px; color: #667eea; font-weight: bold;"></p>
+            </div>
+
+            <div class="error" id="error"></div>
+
+            <div class="loading" id="loading" style="display:none;">
+                <div class="spinner"></div>
+                <p>Processing contract... This may take a moment.</p>
+            </div>
+
+            <div class="results" id="results" style="display:none;">
+                <div class="section">
+                    <h2>📊 Risk Assessment</h2>
+                    <div id="riskScore"></div>
+                    <div id="riskDescription"></div>
+                </div>
+
+                <div class="section">
+                    <h2>📝 Contract Summary</h2>
+                    <div class="summary" id="summary"></div>
+                </div>
+
+                <div class="section">
+                    <h2>🔍 Extracted Entities</h2>
+                    <div id="entities"></div>
+                </div>
+
+                <div class="section">
+                    <h2>⚠️ Risk Details by Clause</h2>
+                    <div id="clauses"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadSection = document.getElementById('uploadSection');
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const loading = document.getElementById('loading');
+        const results = document.getElementById('results');
+        const error = document.getElementById('error');
+
+        uploadSection.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadSection.classList.add('dragover');
+        });
+
+        uploadSection.addEventListener('dragleave', () => uploadSection.classList.remove('dragover'));
+
+        uploadSection.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadSection.classList.remove('dragover');
+            fileInput.files = e.dataTransfer.files;
+            handleFile();
+        });
+
+        fileInput.addEventListener('change', handleFile);
+
+        function handleFile() {
+            const file = fileInput.files[0];
+            if (!file) return;
+            fileName.textContent = `Selected: ${file.name}`;
+            uploadFile(file);
+        }
+
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            error.style.display = 'none';
+            results.style.display = 'none';
+            loading.style.display = 'block';
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                loading.style.display = 'none';
+
+                console.log('=== FULL RESPONSE DATA ===');
+                console.log(data);
+                console.log('=== END RESPONSE ===');
+
+                if (data.error) {
+                    error.textContent = data.error;
+                    error.style.display = 'block';
+                    return;
+                }
+
+                displayResults(data);
+            } catch (err) {
+                loading.style.display = 'none';
+                error.textContent = 'Error processing contract: ' + err.message;
+                error.style.display = 'block';
+                console.error('Upload error:', err);
+            }
+        }
+
+        function displayResults(data) {
+            console.log('=== DISPLAYING RESULTS ===');
+
+            // Risk Score
+            const riskScore = data.risk_score || 0;
+            const riskLevel = riskScore < 20 ? 'LOW' : riskScore < 50 ? 'MEDIUM' : 'HIGH';
+            console.log('Risk Score:', riskScore, 'Level:', riskLevel);
+            
+            document.getElementById('riskScore').innerHTML = `
+                <h3>Overall Risk Score: ${riskScore}/100</h3>
+                <span class="risk-badge risk-${riskLevel}">${riskLevel} RISK</span>
+            `;
+            
+            // Risk Description
+            const riskDesc = data.risk_description || 'No risk description available';
+            console.log('Risk Description:', riskDesc);
+            
+            document.getElementById('riskDescription').innerHTML = `
+                <p><strong>Risk Summary:</strong> ${riskDesc}</p>
+            `;
+
+            // Summary
+            const summary = data.summary || 'No summary available';
+            console.log('Summary length:', summary.length);
+            document.getElementById('summary').textContent = summary;
+
+            // Entities
+            const entities = data.entities || {};
+            console.log('=== ENTITIES ===');
+            console.log('Parties:', entities.parties);
+            console.log('Dates:', entities.dates);
+            console.log('Amounts:', entities.amounts);
+            console.log('Obligations:', entities.obligations);
+            
+            let entitiesHTML = '';
+            
+            if (entities.parties && entities.parties.length > 0) {
+                entitiesHTML += '<h4>Parties:</h4>';
+                entities.parties.forEach(p => {
+                    entitiesHTML += `<div class="entity-item">${p}</div>`;
+                });
+            }
+            
+            if (entities.dates && entities.dates.length > 0) {
+                entitiesHTML += '<h4 style="margin-top:15px">Dates:</h4>';
+                entities.dates.forEach(d => {
+                    entitiesHTML += `<div class="entity-item">${d}</div>`;
+                });
+            }
+            
+            if (entities.amounts && entities.amounts.length > 0) {
+                entitiesHTML += '<h4 style="margin-top:15px">Financial Terms:</h4>';
+                entities.amounts.forEach(a => {
+                    entitiesHTML += `<div class="entity-item">${a}</div>`;
+                });
+            }
+            
+            if (entities.obligations && entities.obligations.length > 0) {
+                entitiesHTML += '<h4 style="margin-top:15px">Key Obligations:</h4>';
+                entities.obligations.forEach(o => {
+                    entitiesHTML += `<div class="entity-item">${o}</div>`;
+                });
+            }
+            
+            document.getElementById('entities').innerHTML = entitiesHTML || '<p>No entities extracted</p>';
+
+            // Risk Details - THIS IS THE KEY SECTION
+            console.log('=== RISK DETAILS ===');
+            const riskDetails = data.risk_details;
+            console.log('Risk details type:', typeof riskDetails);
+            console.log('Risk details is array?', Array.isArray(riskDetails));
+            console.log('Risk details length:', riskDetails ? riskDetails.length : 'null/undefined');
+            console.log('Risk details content:', riskDetails);
+            
+            let clausesHTML = '';
+            
+            if (riskDetails && Array.isArray(riskDetails) && riskDetails.length > 0) {
+                console.log(`Processing ${riskDetails.length} risk details`);
+                riskDetails.forEach((clause, index) => {
+                    console.log(`Risk detail ${index}:`, clause);
+                    clausesHTML += `
+                        <div class="clause-item">
+                            <h4>${clause.clause || 'Unknown'}</h4>
+                            <span class="risk-badge risk-${clause.risk_level || 'LOW'}">${clause.risk_level || 'LOW'} RISK (${clause.score || 0} points)</span>
+                            <p style="margin-top:10px">${clause.description || 'No description'}</p>
+                            <div class="clause-text"><strong>Found:</strong> ${clause.found_text || 'N/A'}</div>
+                        </div>
+                    `;
+                });
+                console.log('Generated clauses HTML length:', clausesHTML.length);
+            } else {
+                console.log('No risk details to display');
+                clausesHTML = '<p>No specific risk clauses identified</p>';
+            }
+            
+            console.log('Setting clauses innerHTML...');
+            document.getElementById('clauses').innerHTML = clausesHTML;
+            console.log('Clauses innerHTML set successfully');
+
+            results.style.display = 'block';
+            console.log('=== RESULTS DISPLAYED ===');
+        }
+    </script>
+</body>
+</html>

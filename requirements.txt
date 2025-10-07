@@ -1,0 +1,6 @@
+Flask
+openai
+python-docx
+PyPDF2
+spacy
+langchain
